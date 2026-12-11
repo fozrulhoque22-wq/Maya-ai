@@ -7,6 +7,7 @@ export default function App() {
   const [message, setMessage] = useState("");
   const [messages, setMessages] = useState([]);
   const [listening, setListening] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   const speak = async (text) => {
     try {
@@ -14,10 +15,10 @@ export default function App() {
         text,
         lang: "hi-IN",
         rate: 0.9,
-        pitch: 1.0,
+        pitch: 1
       });
     } catch (error) {
-      console.log("Voice error:", error);
+      console.log(error);
     }
   };
 
@@ -36,7 +37,7 @@ export default function App() {
         language: "hi-IN",
         maxResults: 1,
         partialResults: false,
-        popup: true,
+        popup: true
       });
 
       if (result.matches?.length) {
@@ -44,32 +45,44 @@ export default function App() {
       }
     } catch (error) {
       alert("Voice recognition available nahi hai.");
-      console.log(error);
     } finally {
       setListening(false);
     }
   };
 
   const sendMessage = async () => {
-    if (!message.trim()) return;
-
     const userText = message.trim();
+    if (!userText || loading) return;
 
-    setMessages((old) => [
-      ...old,
-      { text: userText, type: "user" },
-    ]);
-
+    setMessages(old => [...old, { text: userText, type: "user" }]);
     setMessage("");
+    setLoading(true);
 
-    const reply = "Maine aapki baat sun li hai. AI connection abhi setup hona baaki hai.";
+    try {
+      const response = await fetch("http://127.0.0.1:3000/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: userText })
+      });
 
-    setMessages((old) => [
-      ...old,
-      { text: reply, type: "maya" },
-    ]);
+      const data = await response.json();
 
-    await speak(reply);
+      if (!response.ok) {
+        throw new Error(data.error || "AI connection error");
+      }
+
+      const reply = data.reply || "Mujhe jawab nahi mila.";
+
+      setMessages(old => [...old, { text: reply, type: "maya" }]);
+      await speak(reply);
+
+    } catch (error) {
+      const reply = "Maya server se connect nahi ho pa rahi. Server check karo.";
+      setMessages(old => [...old, { text: reply, type: "maya" }]);
+      console.log(error);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -106,22 +119,24 @@ export default function App() {
               {m.text}
             </div>
           ))}
+
+          {loading && <p className="hint">Maya jawab taiyar kar rahi hai...</p>}
         </div>
       </main>
 
       <div className="bottom">
-        <button className="mic" onClick={startListening}>
+        <button className="mic" onClick={startListening} disabled={loading}>
           {listening ? "🎙️" : "🎤"}
         </button>
 
         <input
           value={message}
-          onChange={(e) => setMessage(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && sendMessage()}
+          onChange={e => setMessage(e.target.value)}
+          onKeyDown={e => e.key === "Enter" && sendMessage()}
           placeholder="Maya se baat karein..."
         />
 
-        <button className="send" onClick={sendMessage}>
+        <button className="send" onClick={sendMessage} disabled={loading}>
           ➤
         </button>
       </div>
