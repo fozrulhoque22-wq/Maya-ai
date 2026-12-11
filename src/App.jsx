@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { SpeechRecognition } from "@capacitor-community/speech-recognition";
+import { TextToSpeech } from "@capacitor-community/text-to-speech";
 import "./App.css";
 
 export default function App() {
@@ -6,10 +8,68 @@ export default function App() {
   const [messages, setMessages] = useState([]);
   const [listening, setListening] = useState(false);
 
-  const sendMessage = () => {
+  const speak = async (text) => {
+    try {
+      await TextToSpeech.speak({
+        text,
+        lang: "hi-IN",
+        rate: 0.9,
+        pitch: 1.0,
+      });
+    } catch (error) {
+      console.log("Voice error:", error);
+    }
+  };
+
+  const startListening = async () => {
+    try {
+      const permission = await SpeechRecognition.requestPermissions();
+
+      if (permission.speechRecognition !== "granted") {
+        alert("Microphone permission allow karo.");
+        return;
+      }
+
+      setListening(true);
+
+      const result = await SpeechRecognition.start({
+        language: "hi-IN",
+        maxResults: 1,
+        partialResults: false,
+        popup: true,
+      });
+
+      if (result.matches?.length) {
+        setMessage(result.matches[0]);
+      }
+    } catch (error) {
+      alert("Voice recognition available nahi hai.");
+      console.log(error);
+    } finally {
+      setListening(false);
+    }
+  };
+
+  const sendMessage = async () => {
     if (!message.trim()) return;
-    setMessages([...messages, { text: message, type: "user" }]);
+
+    const userText = message.trim();
+
+    setMessages((old) => [
+      ...old,
+      { text: userText, type: "user" },
+    ]);
+
     setMessage("");
+
+    const reply = "Maine aapki baat sun li hai. AI connection abhi setup hona baaki hai.";
+
+    setMessages((old) => [
+      ...old,
+      { text: reply, type: "maya" },
+    ]);
+
+    await speak(reply);
   };
 
   return (
@@ -35,25 +95,35 @@ export default function App() {
 
         <div className="chat">
           {messages.length === 0 && (
-            <p className="hint">Namaste! Main Maya hoon. Aapki kya madad kar sakti hoon?</p>
+            <p className="hint">
+              Namaste! Main Maya hoon. Aapki kya madad kar sakti hoon?
+            </p>
           )}
+
           {messages.map((m, i) => (
-            <div className="user-message" key={i}>{m.text}</div>
+            <div className="user-message" key={i}>
+              {m.type === "maya" ? "Maya: " : "You: "}
+              {m.text}
+            </div>
           ))}
         </div>
       </main>
 
       <div className="bottom">
-        <button className="mic" onClick={() => setListening(!listening)}>
+        <button className="mic" onClick={startListening}>
           {listening ? "🎙️" : "🎤"}
         </button>
+
         <input
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && sendMessage()}
-          placeholder="Ask Maya anything..."
+          placeholder="Maya se baat karein..."
         />
-        <button className="send" onClick={sendMessage}>➤</button>
+
+        <button className="send" onClick={sendMessage}>
+          ➤
+        </button>
       </div>
 
       <footer>MAYA AI • YOUR DIGITAL ASSISTANT</footer>
